@@ -393,7 +393,8 @@ input[type="text"], input[type="file"] {
 }
 
 input[type="text"]:focus, input[type="file"]:focus {
-    outline: none;
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
 }
@@ -406,7 +407,8 @@ input[type="text"]:focus, input[type="file"]:focus {
 }
 
 .form-group input[type="text"]:focus {
-    outline: none;
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
     transform: translateY(-1px);
@@ -640,6 +642,11 @@ input[type="text"]:focus, input[type="file"]:focus {
     background: var(--border-color);
     outline: none;
     appearance: none;
+}
+
+.strength-control input[type="range"]:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 .strength-control input[type="range"]::-webkit-slider-thumb {
@@ -1412,7 +1419,8 @@ input[type="text"]:focus, input[type="file"]:focus {
 }
 
 .setting-item select:focus {
-    outline: none;
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
