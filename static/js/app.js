@@ -1,4 +1,12 @@
 // Open Video Watermark - Frontend JavaScript
+
+// Escape a value for use in HTML text or in a quoted attribute.
+// Everything that is not a constant goes through this before it reaches innerHTML.
+function escapeHtml(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => entities[ch]);
+}
+
 class VideoWatermarkApp {
     constructor() {
         this.socket = null;
@@ -193,6 +201,7 @@ class VideoWatermarkApp {
                 const duration = this.formatDuration(videoElement.duration);
                 const resolution = `${videoElement.videoWidth}x${videoElement.videoHeight}`;
                 
+                // slopless-disable-next-line VBC-070 -- duration, resolution and size are locally formatted numbers
                 fileItem.querySelector('.file-metadata').innerHTML = `
                     <span class="metadata-item">
                         <i class="fas fa-clock"></i> ${duration}
@@ -208,17 +217,18 @@ class VideoWatermarkApp {
             
             videoElement.src = URL.createObjectURL(file);
             
+            // slopless-disable-next-line VBC-070 -- file name, type and blob URL are escaped; index is a number
             fileItem.innerHTML = `
                 <div class="file-preview">
                     <video class="video-thumbnail" muted>
-                        <source src="${videoElement.src}" type="${file.type}">
+                        <source src="${escapeHtml(videoElement.src)}" type="${escapeHtml(file.type)}">
                     </video>
                     <div class="file-type-badge">
                         <i class="fas fa-video"></i>
                     </div>
                 </div>
                 <div class="file-details">
-                    <div class="file-name">${file.name}</div>
+                    <div class="file-name">${escapeHtml(file.name)}</div>
                     <div class="file-metadata">
                         <span class="metadata-loading">
                             <i class="fas fa-spinner fa-spin"></i> Loading metadata...
@@ -328,9 +338,10 @@ class VideoWatermarkApp {
             processingItem.className = 'processing-item';
             processingItem.id = `processing-${file.task_id}`;
             
+            // slopless-disable-next-line VBC-070 -- the server-supplied filename is escaped
             processingItem.innerHTML = `
                 <div class="processing-header">
-                    <div class="processing-filename">${file.filename}</div>
+                    <div class="processing-filename">${escapeHtml(file.filename)}</div>
                     <div class="processing-status status-queued">Queued</div>
                 </div>
                 <div class="progress-bar">
@@ -432,21 +443,24 @@ class VideoWatermarkApp {
                 const processedDate = new Date(file.processed_date).toLocaleString();
                 const fileSize = this.formatFileSize(file.file_size);
                 
+                // slopless-disable-next-line VBC-070 -- server-supplied name and id are escaped
                 fileCard.innerHTML = `
                     <div class="file-card-header">
                         <div class="file-info">
                             <div class="file-name">
                                 <i class="fas fa-video"></i>
-                                ${file.original_filename}
+                                ${escapeHtml(file.original_filename)}
                             </div>
                             <div class="file-meta">Processed: ${processedDate}</div>
                             <div class="file-meta">Size: ${fileSize}</div>
                         </div>
                         <div class="file-actions">
-                            <button class="btn btn-success btn-sm" onclick="app.downloadFile('${file.id}')">
+                            <button class="btn btn-success btn-sm"
+                                    onclick="app.downloadFile(${escapeHtml(JSON.stringify(file.id))})">
                                 <i class="fas fa-download"></i> Download
                             </button>
-                            <button class="btn btn-danger btn-sm" onclick="app.deleteFile('${file.id}')">
+                            <button class="btn btn-danger btn-sm"
+                                    onclick="app.deleteFile(${escapeHtml(JSON.stringify(file.id))})">
                                 <i class="fas fa-trash"></i> Delete
                             </button>
                         </div>
@@ -469,7 +483,7 @@ class VideoWatermarkApp {
     }
 
     downloadFile(fileId) {
-        window.open(`/download/${fileId}`, '_blank');
+        window.open(`/download/${encodeURIComponent(fileId)}`, '_blank', 'noopener,noreferrer');
     }
 
     async deleteFile(fileId) {
@@ -518,13 +532,14 @@ class VideoWatermarkApp {
         };
         
         toast.className = `toast ${type}`;
+        // slopless-disable-next-line VBC-070 -- title and message are escaped; the icon class comes from a constant map
         toast.innerHTML = `
             <div class="toast-icon">
                 <i class="${icons[type] || icons.info}"></i>
             </div>
             <div class="toast-content">
-                <div class="toast-title">${title}</div>
-                <div class="toast-message">${message}</div>
+                <div class="toast-title">${escapeHtml(title)}</div>
+                <div class="toast-message">${escapeHtml(message)}</div>
             </div>
         `;
         
@@ -593,6 +608,7 @@ class VideoWatermarkApp {
         const totalSize = videoInfos.reduce((sum, info) => sum + (info?.size || 0), 0);
         const totalDuration = videoInfos.reduce((sum, info) => sum + (info?.duration || 0), 0);
         
+        // slopless-disable-next-line VBC-070 -- file count, size and durations are locally computed numbers
         analysisContent.innerHTML = `
             <div class="analysis-stats">
                 <div class="stat-item">
