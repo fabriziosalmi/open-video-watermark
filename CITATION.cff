@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+type: software
+message: "If you use open-video-watermark in research, benchmarks, or production documentation, please cite it as below."
+title: "open-video-watermark"
+abstract: "A video watermarking web application"
+authors:
+  - family-names: "Salmi"
+    given-names: "Fabrizio"
+    alias: "fabriziosalmi"
+repository-code: "https://github.com/fabriziosalmi/open-video-watermark"
+url: "https://github.com/fabriziosalmi/open-video-watermark"
+license: "MIT"
+version: "1.0.0"
+date-released: "2025-08-27"
+keywords:
+  - "video"
+  - "video-processing"
+  - "video-watermark"
+  - "watermark"
+  - "watermarking"
+  - "media"
+  - "python"
+  - "open-source"
