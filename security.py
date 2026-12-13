@@ -406,7 +406,7 @@ def validate_file_content(file_path: str, expected_types: set = None) -> tuple[b
         expected_types = {
             'video/mp4', 'video/avi', 'video/x-msvideo',
             'video/quicktime', 'video/x-matroska', 'video/x-ms-wmv',
-            'video/x-flv', 'video/webm'
+            'video/x-ms-asf', 'video/x-flv', 'video/webm'
         }
     
     try:

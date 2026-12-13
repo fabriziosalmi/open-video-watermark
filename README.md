@@ -18,6 +18,7 @@ A Flask web application that embeds invisible watermarks into video files using 
 - **Input validation**: Magic-number MIME checks, extension allow-listing, and OpenCV validation
 - **Rate limiting**: Per-endpoint request limits enforced in `security.py`
 - **Security headers**: CSP, HSTS, X-Frame-Options, and Referrer-Policy applied via middleware
+- **Audio kept**: every audio track of the input is copied to the processed video
 - **Docker support**: `Dockerfile` and `docker-compose.yml` provided; Nginx reverse-proxy config included
 
 ## Quick Start
@@ -44,7 +45,7 @@ Access the UI at `http://localhost:8000` (development) or `http://localhost` (pr
 **System dependencies (Ubuntu/Debian):**
 ```bash
 sudo apt update
-sudo apt install python3-dev python3-pip libgl1-mesa-glx libglib2.0-0
+sudo apt install python3-dev python3-pip libgl1 libglib2.0-0 libmagic1
 ```
 
 **Application setup:**

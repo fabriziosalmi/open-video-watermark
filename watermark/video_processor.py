@@ -1,12 +1,65 @@
 import cv2
+import imageio_ffmpeg
 import numpy as np
 import os
 import logging
+import subprocess
 import time
 from typing import Callable, Optional, Dict, Any, Tuple
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# OpenCV writes MPEG-4 video, which these containers do not accept: the
+# processed video is an MP4.
+CONTAINERS_WRITTEN_AS_MP4 = {'.flv', '.webm'}
+
+# A longer pause between two frames is taken as a broken timestamp
+MAX_PAUSE_SECONDS = 60
+
+
+def output_extension(input_extension: str) -> str:
+    """Extension of the processed video for an input with the given extension"""
+    if input_extension.lower() in CONTAINERS_WRITTEN_AS_MP4:
+        return '.mp4'
+    return input_extension
+
+
+def _run_ffmpeg(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-nostdin', '-y', *args],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors='replace'
+    )
+
+
+def has_audio(video_path: str) -> bool:
+    """Tell whether a file has at least one audio stream"""
+    # Without an output ffmpeg lists the streams and exits with an error.
+    listing = _run_ffmpeg('-protocol_whitelist', 'file', '-i', video_path).stderr
+    return any(line.lstrip().startswith('Stream #') and ' Audio: ' in line
+               for line in listing.splitlines())
+
+
+def add_audio(silent_path: str, source_path: str, output_path: str) -> None:
+    """
+    Write output_path with the video of silent_path and all the audio of source_path
+
+    The video is never encoded again, as that would weaken the watermark. The
+    audio is copied, or encoded when the container does not accept it as it is.
+    """
+    result = None
+    for audio_codec in (['-c:a', 'copy'], []):
+        result = _run_ffmpeg(
+            '-protocol_whitelist', 'file', '-i', silent_path,
+            '-protocol_whitelist', 'file', '-i', source_path,
+            '-map', '0:v:0', '-map', '1:a', '-c:v', 'copy', *audio_codec, output_path
+        )
+        if result.returncode == 0:
+            return
+    if os.path.exists(output_path):
+        os.remove(output_path)
+    raise RuntimeError(f"ffmpeg could not add the audio: {result.stderr.strip()[-500:]}")
+
 
 class VideoProcessor:
     """
@@ -45,7 +98,7 @@ class VideoProcessor:
     def embed_watermark_in_video(self, input_path, output_path, watermark_text, 
                                 strength, watermarker, progress_callback: Optional[Callable] = None):
         """
-        Embed watermark in a video file
+        Embed watermark in a video file, keeping its audio
         
         Args:
             input_path: Path to input video
@@ -58,6 +111,11 @@ class VideoProcessor:
         Returns:
             True if successful, False otherwise
         """
+        # OpenCV reads and writes only the pictures: they go to a file of their
+        # own, and the audio of the input is added at the end.
+        base, extension = os.path.splitext(output_path)
+        silent_path = f"{base}.silent{extension}"
+        
         try:
             # Open input video
             cap = cv2.VideoCapture(input_path)
@@ -76,13 +134,15 @@ class VideoProcessor:
             
             # Define codec and create VideoWriter
             fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-            out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+            out = cv2.VideoWriter(silent_path, fourcc, fps, (width, height))
             
             if not out.isOpened():
                 cap.release()
                 return False
             
             frame_count = 0
+            written = 0
+            previous = None
             
             while True:
                 ret, frame = cap.read()
@@ -91,14 +151,25 @@ class VideoProcessor:
                 
                 frame_count += 1
                 
+                # OpenCV writes a constant frame rate. Phones and screen recorders
+                # do not: hold the last picture until the time of this one, or the
+                # video would be shorter than its audio. One frame is within the
+                # precision of the timestamps.
+                pause = round(cap.get(cv2.CAP_PROP_POS_MSEC) * fps / 1000) - written
+                if previous is not None and 1 < pause <= MAX_PAUSE_SECONDS * fps:
+                    for _ in range(pause):
+                        out.write(previous)
+                    written += pause
+                
                 # Embed watermark in frame
                 try:
-                    watermarked_frame = watermarker.embed_watermark(frame, watermark_text, strength)
-                    out.write(watermarked_frame)
+                    previous = watermarker.embed_watermark(frame, watermark_text, strength)
                 except Exception as e:
                     logger.warning(f"Error processing frame {frame_count}: {e}")
                     # Write original frame if watermarking fails
-                    out.write(frame)
+                    previous = frame
+                out.write(previous)
+                written += 1
                 
                 # Update progress
                 if progress_callback:
@@ -107,6 +178,11 @@ class VideoProcessor:
             # Release resources
             cap.release()
             out.release()
+            
+            if has_audio(input_path):
+                add_audio(silent_path, input_path, output_path)
+            else:
+                os.replace(silent_path, output_path)
             
             # Verify output file was created and has content
             if os.path.exists(output_path) and os.path.getsize(output_path) > 0:
@@ -119,6 +195,9 @@ class VideoProcessor:
         except Exception as e:
             logger.error(f"Error processing video {input_path}: {e}", exc_info=True)
             return False
+        finally:
+            if os.path.exists(silent_path):
+                os.remove(silent_path)
     
     def extract_watermark_from_video(self, video_path, watermark_length, watermarker, 
                                    frame_sample_rate=30):
@@ -290,6 +369,8 @@ class VideoProcessor:
                 validation_result['has_video_stream'] = True
             else:
                 validation_result['errors'].append('Cannot read video frames')
+            
+            validation_result['has_audio_stream'] = has_audio(file_path)
             
             # Validate resolution
             if width < self.min_resolution[0] or height < self.min_resolution[1]:

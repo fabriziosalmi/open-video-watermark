@@ -8,9 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- FLV and WebM videos are returned as MP4: OpenCV cannot write the watermarked video in those containers, and their processing always failed.
+- The Docker image runs gunicorn, with a user whose id is 1000.
 - The default strength is 0.15, up from 0.1: at 0.1 the watermark is often lost when the video is re-encoded.
 
 ### Fixed
+- The processed video keeps the audio of the input, every track. It had no audio.
+- Videos with a variable frame rate, as from phones and screen recorders, keep their duration. They came out shorter.
+- The Docker image builds again: some of its Debian packages no longer exist, and most were not needed.
+- `python app.py` starts without a terminal, as in a service or a container.
+- The web page shows the progress again: Flask-SocketIO 5.3.6 refused every connection with Flask 3.1.3.
+- WMV videos are accepted: their type was detected as `video/x-ms-asf` and refused.
+- `/validate` reports `has_audio_stream`, which was always false.
 - The watermark can be read back. A 0 bit was written as a 1 wherever the picture had contrast, so the extracted text was wrong at the default strength.
 - The colors of the video stay the same. The blue channel of every frame was replaced with a grayscale copy of the picture.
 - Extraction adds up the sampled frames bit by bit, instead of looking for a whole text that repeats.

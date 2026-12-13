@@ -14,7 +14,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 
 from watermark.dct_watermark import DCTWatermark
-from watermark.video_processor import VideoProcessor
+from watermark.video_processor import VideoProcessor, output_extension
 import config
 from security import (
     setup_security_middleware, rate_limit, secure_endpoint,
@@ -90,6 +90,7 @@ def validate_file_magic(file_path):
             'video/quicktime',
             'video/x-matroska',
             'video/x-ms-wmv',
+            'video/x-ms-asf',  # what libmagic says of a .wmv
             'video/x-flv',
             'video/webm'
         ]
@@ -310,7 +311,7 @@ def upload_file():
                 
                 # Prepare output path
                 name, ext = os.path.splitext(original_filename)
-                output_filename = f"{task_id}_watermarked_{name}{ext}"
+                output_filename = f"{task_id}_watermarked_{name}{output_extension(ext)}"
                 output_path = os.path.join(app.config['PROCESSED_FOLDER'], output_filename)
                 
                 # Add to processing queue
@@ -392,7 +393,10 @@ def download_file(file_id):
     if not os.path.exists(file_path):
         return jsonify({'error': 'File not found on disk'}), 404
     
-    return send_file(file_path, as_attachment=True, download_name=f"watermarked_{file_info['original_filename']}")
+    # The processed video can have another extension than the original
+    name = os.path.splitext(file_info['original_filename'])[0]
+    ext = os.path.splitext(file_info['processed_filename'])[1]
+    return send_file(file_path, as_attachment=True, download_name=f"watermarked_{name}{ext}")
 
 @app.route('/delete/<file_id>', methods=['DELETE'])
 def delete_file(file_id):
@@ -712,4 +716,7 @@ if __name__ == '__main__':
     print(f"📁 Processed folder: {PROCESSED_FOLDER}")
     print(f"📏 Max file size: {MAX_CONTENT_LENGTH // (1024*1024)}MB")
     print("🚀 Ready to process videos!")
-    socketio.run(app, debug=config.DEBUG, host=config.HOST, port=config.PORT)
+    # Without allow_unsafe_werkzeug, Flask-SocketIO refuses to start when there is
+    # no terminal (a service, nohup, a container). The Docker image runs gunicorn.
+    socketio.run(app, debug=config.DEBUG, host=config.HOST, port=config.PORT,
+                 allow_unsafe_werkzeug=True)
