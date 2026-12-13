@@ -77,9 +77,35 @@ class TestDCTWatermark:
         watermarked = watermarker.embed_watermark(test_image, watermark_text, 0.15)
         extracted = watermarker.extract_watermark(watermarked, len(watermark_text))
         
-        # Note: Perfect extraction is not always guaranteed due to quantization
-        assert isinstance(extracted, str)
-        assert len(extracted) == len(watermark_text)
+        assert extracted == watermark_text
+    
+    @pytest.mark.parametrize("strength", [config.MIN_STRENGTH, config.DEFAULT_STRENGTH, config.MAX_STRENGTH])
+    def test_both_bits_survive_contrast(self, watermarker, strength):
+        """A 0 and a 1 read back the same, whatever the block already holds"""
+        for pattern in (1, -1):
+            for bit in "01":
+                dct_block = np.zeros((8, 8), dtype=np.float32)
+                dct_block[0, 0] = 128 * 8
+                dct_block[1, 2] = pattern * 300
+                marked = watermarker._embed_bit_in_block(cv2.idct(dct_block), bit, strength)
+                assert (watermarker._read_coefficient(marked) > 0) == (bit == "1")
+    
+    def test_colors_stay_the_same(self, watermarker):
+        """The watermark changes the brightness of its blocks and nothing else"""
+        image = np.zeros((64, 256, 3), dtype=np.uint8)
+        image[:, :] = [60, 100, 180]  # BGR
+        watermarked = watermarker.embed_watermark(image, "Hue", 0.15).astype(int)
+        change = watermarked - image
+        
+        assert change[:8, :192].any()  # 3 characters: the first 24 blocks
+        assert not change[8:].any() and not change[:, 192:].any()
+        assert (change[:, :, 0] == change[:, :, 1]).all()
+        assert (change[:, :, 0] == change[:, :, 2]).all()
+    
+    def test_default_strength_is_one(self, watermarker, test_image):
+        """The library and the application embed with the same default"""
+        by_default = watermarker.embed_watermark(test_image, "Same")
+        assert np.array_equal(by_default, watermarker.embed_watermark(test_image, "Same", config.DEFAULT_STRENGTH))
     
     def test_enhanced_watermark_embedding(self, watermarker, test_image):
         """Test enhanced watermark embedding with redundancy"""
@@ -453,8 +479,7 @@ class TestIntegration:
                 output_path, len(watermark_text), watermarker
             )
             
-            # Note: Extraction might not be perfect due to video compression
-            assert isinstance(extracted, str) or extracted is None
+            assert extracted == watermark_text
             
         finally:
             # Cleanup
@@ -481,6 +506,66 @@ class TestIntegration:
             
         finally:
             os.unlink(fake_video_path)
+
+
+class TestWatermarkSurvives:
+    """The text that goes into a video is the text that comes out"""
+    
+    @staticmethod
+    def textured_video(path, size=(640, 360), frames=45):
+        """A picture with contrast and color that moves, as in a real video"""
+        rng = np.random.default_rng(7)
+        width, height = size
+        noise = rng.integers(30, 226, (height // 12, width // 12 + 8, 3), dtype=np.uint8)
+        picture = cv2.resize(noise, (width + 96, height), interpolation=cv2.INTER_CUBIC)
+        out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*'mp4v'), 25.0, size)
+        assert out.isOpened()
+        for i in range(frames):
+            out.write(picture[:, 2 * i:2 * i + width])
+        out.release()
+    
+    @staticmethod
+    def reencode(source, target):
+        cap = cv2.VideoCapture(source)
+        size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+        out = cv2.VideoWriter(target, cv2.VideoWriter_fourcc(*'mp4v'), 25.0, size)
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            # JPEG is the loss that the next encoder adds
+            _, jpeg = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            out.write(cv2.imdecode(jpeg, cv2.IMREAD_COLOR))
+        out.release()
+        cap.release()
+    
+    @pytest.mark.parametrize("text", ["Copyright 2026", "Copy 0042 for a reader with quite a long name, 2026"[:50]])
+    def test_default_strength(self, tmp_path, text):
+        source, marked, again = (str(tmp_path / n) for n in ("source.mp4", "marked.mp4", "again.mp4"))
+        watermarker, processor = DCTWatermark(), VideoProcessor()
+        self.textured_video(source)
+        assert processor.embed_watermark_in_video(source, marked, text, config.DEFAULT_STRENGTH, watermarker)
+        assert processor.extract_watermark_from_video(marked, len(text), watermarker) == text
+        self.reencode(marked, again)
+        assert processor.extract_watermark_from_video(again, len(text), watermarker) == text
+    
+    def test_one_bad_frame_does_not_spoil_the_text(self):
+        """Frames are added up bit by bit: each may be wrong in another place"""
+        watermarker = DCTWatermark()
+        bits = np.array([1 if b == "1" else -1 for b in watermarker._text_to_binary("Sum")]) * 20.0
+        frames = [bits.copy() for _ in range(3)]
+        for i, frame in enumerate(frames):
+            frame[i] = -frame[i]
+        assert all(watermarker.coefficients_to_text(f) != "Sum" for f in frames)
+        
+        capture = MagicMock()
+        capture.isOpened.return_value = True
+        capture.get.return_value = 3
+        capture.read.side_effect = [(True, i) for i in range(3)] + [(False, None)]
+        reader = MagicMock(wraps=watermarker)
+        reader.read_coefficients.side_effect = lambda frame, length: frames[frame]
+        with patch('watermark.video_processor.cv2.VideoCapture', return_value=capture):
+            assert VideoProcessor().extract_watermark_from_video("x.mp4", 3, reader, frame_sample_rate=1) == "Sum"
 
 
 class TestPerformance:

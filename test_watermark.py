@@ -47,7 +47,7 @@ def test_image_watermarking():
     print("Testing image watermarking...")
     
     # Create a test image
-    test_image = np.random.randint(0, 256, (480, 640, 3), dtype=np.uint8)
+    test_image = np.random.default_rng(0).integers(40, 216, (480, 640, 3), dtype=np.uint8)
     
     # Initialize watermarker
     watermarker = DCTWatermark()
@@ -56,7 +56,7 @@ def test_image_watermarking():
     watermark_text = "TestWatermark"
     
     # Embed watermark
-    watermarked_image = watermarker.embed_watermark(test_image, watermark_text, strength=0.1)
+    watermarked_image = watermarker.embed_watermark(test_image, watermark_text)
     
     # Extract watermark
     extracted_text = watermarker.extract_watermark(watermarked_image, len(watermark_text))
@@ -65,7 +65,7 @@ def test_image_watermarking():
     print(f"Extracted text: {extracted_text}")
     
     # Check if extraction was successful
-    if watermark_text in extracted_text or extracted_text in watermark_text:
+    if extracted_text == watermark_text:
         print("✅ Image watermarking test PASSED")
         return True
     else:
@@ -113,17 +113,16 @@ def test_video_processing():
         if success and os.path.exists(watermarked_video_path):
             print("✅ Video watermarking test PASSED")
             
-            # Test extraction (optional)
+            # The text must come back as it went in
             print("Testing watermark extraction...")
             extracted_text = processor.extract_watermark_from_video(
                 watermarked_video_path, len(watermark_text), watermarker, frame_sample_rate=10
             )
             
-            if extracted_text:
-                print(f"Extracted watermark: {extracted_text}")
-            else:
-                print("Could not extract watermark (this is normal for short test videos)")
-            
+            print(f"Extracted watermark: {extracted_text}")
+            if extracted_text != watermark_text:
+                print(f"❌ Watermark extraction test FAILED: expected {watermark_text}")
+                return False
             return True
         else:
             print("❌ Video watermarking test FAILED")

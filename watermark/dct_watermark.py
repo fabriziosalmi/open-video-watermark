@@ -5,6 +5,9 @@ import hashlib
 import random
 from typing import Tuple, Optional, List
 
+# 0.1 is less visible, but its watermark is often lost when a video is re-encoded.
+DEFAULT_STRENGTH = 0.15
+
 class DCTWatermark:
     """
     Enhanced DCT-based watermarking for robust frequency-domain embedding.
@@ -31,8 +34,8 @@ class DCTWatermark:
                 text += chr(int(byte, 2))
         return text
     
-    def _embed_bit_in_block(self, block, bit, strength=0.1):
-        """Embed a single bit in a DCT block"""
+    def _embed_bit_in_block(self, block, bit, strength=DEFAULT_STRENGTH):
+        """Embed a single bit in a DCT block: the sign of one coefficient"""
         # Apply DCT
         dct_block = cv2.dct(block.astype(np.float32))
         
@@ -44,18 +47,20 @@ class DCTWatermark:
         for pos in coeff_pos:
             y, x = pos
             if y < block.shape[0] and x < block.shape[1]:
-                # Embed bit by modifying the coefficient
+                # Extraction reads the sign, so a coefficient that is already on
+                # the right side, and far enough from zero, stays as it is.
+                margin = strength * 255
                 if bit == '1':
-                    dct_block[y, x] = abs(dct_block[y, x]) + strength * 255
+                    dct_block[y, x] = max(dct_block[y, x], margin)
                 else:
-                    dct_block[y, x] = abs(dct_block[y, x]) - strength * 255
+                    dct_block[y, x] = min(dct_block[y, x], -margin)
                 break
         
         # Apply inverse DCT
         return cv2.idct(dct_block)
     
-    def _extract_bit_from_block(self, block):
-        """Extract a bit from a DCT block"""
+    def _read_coefficient(self, block):
+        """Read the coefficient that carries the bit of a block"""
         # Apply DCT
         dct_block = cv2.dct(block.astype(np.float32))
         
@@ -65,12 +70,11 @@ class DCTWatermark:
         for pos in coeff_pos:
             y, x = pos
             if y < block.shape[0] and x < block.shape[1]:
-                # Extract bit based on coefficient value
-                return '1' if dct_block[y, x] > 0 else '0'
+                return dct_block[y, x]
         
-        return '0'  # Default
+        return 0.0  # Default
     
-    def embed_watermark(self, image, watermark_text, strength=0.1):
+    def embed_watermark(self, image, watermark_text, strength=DEFAULT_STRENGTH):
         """
         Embed watermark text into an image using DCT
         
@@ -83,8 +87,8 @@ class DCTWatermark:
             Watermarked image (numpy array)
         """
         if len(image.shape) == 3:
-            # Convert to grayscale for processing
-            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            # Extraction reads the blue channel
+            gray = image[:, :, 0]
         else:
             gray = image.copy()
         
@@ -136,16 +140,13 @@ class DCTWatermark:
         if pad_h > 0 or pad_w > 0:
             watermarked = watermarked[:h, :w]
         
-        # Convert back to original image format
-        watermarked = np.clip(watermarked, 0, 255).astype(np.uint8)
-        
+        # The same change goes to every channel: it is a change of brightness, which
+        # video codecs keep much better than color, and the colors stay the same.
+        change = watermarked - gray[:h, :w].astype(np.float32)
         if len(image.shape) == 3:
-            # Convert back to color
-            watermarked_color = image.copy()
-            watermarked_color[:, :, 0] = watermarked  # Embed in blue channel
-            return watermarked_color
-        else:
-            return watermarked
+            change = change[:, :, np.newaxis]
+        
+        return np.clip(np.rint(image.astype(np.float32) + change), 0, 255).astype(np.uint8)
     
     def extract_watermark(self, image, watermark_length):
         """
@@ -158,11 +159,27 @@ class DCTWatermark:
         Returns:
             Extracted watermark text
         """
+        return self.coefficients_to_text(self.read_coefficients(image, watermark_length))
+    
+    def read_coefficients(self, image, watermark_length):
+        """
+        Read the coefficients that carry the watermark bits, one per bit
+        
+        The frames of a video carry the same bits: the sum of their coefficients
+        is more reliable than any single frame.
+        
+        Args:
+            image: Watermarked image (numpy array)
+            watermark_length: Expected length of watermark text
+            
+        Returns:
+            Array of coefficients, positive for 1 and negative for 0
+        """
         if len(image.shape) == 3:
             # Use blue channel for extraction
             gray = image[:, :, 0]
         else:
-            gray = image.copy()
+            gray = image
         
         # Pad image to ensure it's divisible by block_size
         h, w = gray.shape
@@ -172,41 +189,21 @@ class DCTWatermark:
         if pad_h > 0 or pad_w > 0:
             gray = np.pad(gray, ((0, pad_h), (0, pad_w)), mode='edge')
         
-        # Calculate how many blocks we need
         blocks_h = gray.shape[0] // self.block_size
         blocks_w = gray.shape[1] // self.block_size
+        bits_needed = min(watermark_length * 8, blocks_h * blocks_w)  # 8 bits per character
         
-        # Extract watermark bits
-        binary_watermark = ''
-        bits_needed = watermark_length * 8  # 8 bits per character
-        
-        bit_index = 0
-        for i in range(blocks_h):
-            for j in range(blocks_w):
-                if bit_index < bits_needed:
-                    # Extract block
-                    y_start = i * self.block_size
-                    y_end = y_start + self.block_size
-                    x_start = j * self.block_size
-                    x_end = x_start + self.block_size
-                    
-                    block = gray[y_start:y_end, x_start:x_end].astype(np.float32)
-                    
-                    # Extract bit
-                    bit = self._extract_bit_from_block(block)
-                    binary_watermark += bit
-                    
-                    bit_index += 1
-                else:
-                    break
-            if bit_index >= bits_needed:
-                break
-        
-        # Convert binary to text
-        try:
-            return self._binary_to_text(binary_watermark)
-        except:
-            return "Error: Could not extract watermark"
+        coefficients = np.zeros(bits_needed, dtype=np.float64)
+        for bit_index in range(bits_needed):
+            y_start = bit_index // blocks_w * self.block_size
+            x_start = bit_index % blocks_w * self.block_size
+            block = gray[y_start:y_start + self.block_size, x_start:x_start + self.block_size]
+            coefficients[bit_index] = self._read_coefficient(block)
+        return coefficients
+    
+    def coefficients_to_text(self, coefficients):
+        """Convert coefficients, one per bit, to text"""
+        return self._binary_to_text(''.join('1' if c > 0 else '0' for c in coefficients))
     
     def _generate_zigzag_pattern(self) -> List[Tuple[int, int]]:
         """

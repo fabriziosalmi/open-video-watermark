@@ -125,6 +125,9 @@ class VideoProcessor:
         """
         Extract watermark from a video file by sampling frames
         
+        Every frame carries the same bits, so the sampled frames are summed bit by
+        bit: a frame that the codec damaged does not spoil the whole text.
+        
         Args:
             video_path: Path to watermarked video
             watermark_length: Expected length of watermark text
@@ -132,7 +135,7 @@ class VideoProcessor:
             frame_sample_rate: Sample every Nth frame
             
         Returns:
-            Most likely watermark text based on frame sampling
+            Most likely watermark text, or None if no frame could be read
         """
         try:
             cap = cv2.VideoCapture(video_path)
@@ -141,7 +144,8 @@ class VideoProcessor:
             
             total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
             frame_count = 0
-            extracted_texts = []
+            coefficients = None
+            sampled_frames = 0
             
             while True:
                 ret, frame = cap.read()
@@ -151,27 +155,24 @@ class VideoProcessor:
                 # Sample frames at specified rate
                 if frame_count % frame_sample_rate == 0:
                     try:
-                        extracted_text = watermarker.extract_watermark(frame, watermark_length)
-                        if extracted_text and "Error" not in extracted_text:
-                            extracted_texts.append(extracted_text)
+                        frame_coefficients = watermarker.read_coefficients(frame, watermark_length)
+                        coefficients = (frame_coefficients if coefficients is None
+                                        else coefficients + frame_coefficients)
+                        sampled_frames += 1
                     except Exception as e:
                         print(f"Error extracting from frame {frame_count}: {e}")
                 
                 frame_count += 1
                 
                 # Don't need to process all frames for extraction
-                if len(extracted_texts) >= 10:
+                if sampled_frames >= 10:
                     break
             
             cap.release()
             
-            if extracted_texts:
-                # Return the most common extracted text
-                from collections import Counter
-                counter = Counter(extracted_texts)
-                return counter.most_common(1)[0][0]
-            else:
+            if coefficients is None:
                 return None
+            return watermarker.coefficients_to_text(coefficients)
                 
         except Exception as e:
             print(f"Error extracting watermark from video: {e}")
