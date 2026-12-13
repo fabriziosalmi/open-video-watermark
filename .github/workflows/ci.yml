@@ -59,3 +59,23 @@ jobs:
       # ogni pull request.
       - name: Run the test suite
         run: python -m pytest tests/ -q
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t open-video-watermark:ci .
+
+      # Detached, so without a terminal, as it runs on a server.
+      - name: Start it and wait for the health check
+        run: |
+          docker run -d --name app -p 8000:8000 open-video-watermark:ci
+          curl --fail --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8000/health
+      - name: Show the log
+        if: always()
+        run: docker logs app
