@@ -5,6 +5,16 @@ All notable changes to the Open Video Watermark project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The default strength is 0.15, up from 0.1: at 0.1 the watermark is often lost when the video is re-encoded.
+
+### Fixed
+- The watermark can be read back. A 0 bit was written as a 1 wherever the picture had contrast, so the extracted text was wrong at the default strength.
+- The colors of the video stay the same. The blue channel of every frame was replaced with a grayscale copy of the picture.
+- Extraction adds up the sampled frames bit by bit, instead of looking for a whole text that repeats.
+
 ## [1.0.0] - 2024-08-27
 
 ### 🎉 Major Release - Production Ready

@@ -8,7 +8,7 @@ APP_NAME = "Open Video Watermark"
 VERSION = "1.0.0"
 
 ## Watermarking Settings
-DEFAULT_STRENGTH = float(os.getenv('DEFAULT_STRENGTH', 0.1))
+DEFAULT_STRENGTH = float(os.getenv('DEFAULT_STRENGTH', 0.15))
 MIN_STRENGTH = float(os.getenv('MIN_STRENGTH', 0.05))
 MAX_STRENGTH = float(os.getenv('MAX_STRENGTH', 0.3))
 BLOCK_SIZE = int(os.getenv('BLOCK_SIZE', 8))

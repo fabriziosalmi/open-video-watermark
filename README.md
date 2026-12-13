@@ -74,9 +74,11 @@ The server starts on `http://localhost:8000`.
 
 | Range | Effect |
 |-------|--------|
-| 0.05–0.1 | Low — minimal perceptual impact, less robust to re-encoding |
-| 0.1–0.2 | Medium — balanced (default: 0.1) |
-| 0.2–0.3 | High — more detectable visually, more robust to re-encoding |
+| 0.05–0.1 | Low — minimal perceptual impact, often lost when the video is re-encoded |
+| 0.15–0.2 | Medium — balanced (default: 0.15) |
+| 0.25–0.3 | High — more detectable visually, more robust to re-encoding |
+
+No strength guarantees that the text can be read back: it depends on the video and on how it is re-encoded. Extract the watermark from the processed file to check it.
 
 ### Supported formats
 
@@ -95,7 +97,7 @@ Copy `.env.example` to `.env` and adjust as needed. All values are optional exce
 | `CORS_ORIGINS` | `*` | Comma-separated allowed origins, or `*` |
 | `MAX_FILE_SIZE_MB` | `500` | Maximum upload size in MB |
 | `MAX_WATERMARK_LENGTH` | `50` | Maximum watermark text length |
-| `DEFAULT_STRENGTH` | `0.1` | Default embedding strength |
+| `DEFAULT_STRENGTH` | `0.15` | Default embedding strength |
 | `MIN_STRENGTH` | `0.05` | Minimum allowed strength |
 | `MAX_STRENGTH` | `0.3` | Maximum allowed strength |
 | `BLOCK_SIZE` | `8` | DCT block size |

@@ -99,7 +99,7 @@ Upload videos for watermarking processing.
 **Parameters:**
 - `files` (file[], required): Video files to process
 - `watermark_text` (string, required): Text to embed (max 50 chars)
-- `strength` (float, optional): Embedding strength 0.05-0.3 (default: 0.1)
+- `strength` (float, optional): Embedding strength 0.05-0.3 (default: 0.15)
 
 **Request:**
 ```bash
@@ -457,7 +457,7 @@ class VideoWatermarkClient:
     def __init__(self, base_url='http://localhost:8000'):
         self.base_url = base_url
     
-    def upload_videos(self, files, watermark_text, strength=0.1):
+    def upload_videos(self, files, watermark_text, strength=0.15):
         """Upload videos for processing"""
         url = f"{self.base_url}/upload"
         
